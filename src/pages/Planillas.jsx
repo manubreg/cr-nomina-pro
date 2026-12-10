@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Receipt, Eye, Calculator, Loader2, Zap, Download, FileText, Edit2, Trash2, CheckCircle, Banknote } from "lucide-react";
@@ -28,6 +29,7 @@ export default function Planillas() {
   const { empresaId, filterByEmpresa } = useEmpresaContext();
   const { toast } = useToast();
   const [detalleModal, setDetalleModal] = useState(null);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [editandoModal, setEditandoModal] = useState(null);
   const [calculando, setCalculando] = useState(null);
   const [descargando, setDescargando] = useState(null);
@@ -72,6 +74,11 @@ export default function Planillas() {
   };
 
   const planillasBase = filterByEmpresa(planillasRaw);
+  const detalleActivo = detalleModal || planillasBase.find(p => p.id === searchParams.get('planilla'));
+  const cerrarDetalle = () => {
+    setDetalleModal(null);
+    if (searchParams.has('planilla')) setSearchParams(prev => { const next = new URLSearchParams(prev); next.delete('planilla'); return next; }, { replace: true });
+  };
 
   const planillas = planillasBase
     .filter(p => {
@@ -619,8 +626,8 @@ export default function Planillas() {
       </Dialog>
 
       {/* Modal detalle */}
-      {detalleModal && (
-        <PlanillaDetalleModal planilla={detalleModal} onClose={() => setDetalleModal(null)} />
+      {detalleActivo && (
+        <PlanillaDetalleModal planilla={detalleActivo} onClose={cerrarDetalle} />
       )}
 
       {/* Diálogo de confirmación */}

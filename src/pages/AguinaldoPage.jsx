@@ -1,7 +1,9 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
-import { Plus, Gift, Calculator, Loader2, Info, Users, Trash2, Search, X, Eye } from "lucide-react";
+import { Plus, Gift, Calculator, Loader2, Info, Users, Trash2, Search, X, Eye, Banknote } from "lucide-react";
+import ConfirmDialog from "@/components/ui/ConfirmDialog";
+import { useToast } from "@/components/ui/use-toast";
 import AguinaldoDetalleModal from "@/components/aguinaldo/AguinaldoDetalleModal";
 import { useEmpresaContext } from "@/components/EmpresaContext";
 import { Button } from "@/components/ui/button";
@@ -16,7 +18,9 @@ const emptyAg = { empleado_id: "", empresa_id: "", anio: new Date().getFullYear(
 
 export default function AguinaldoPage() {
   const qc = useQueryClient();
-  const { empresaId, filterByEmpresa } = useEmpresaContext();
+  const { empresaId, filterByEmpresa, currentUser } = useEmpresaContext();
+  const { toast } = useToast();
+  const [pagoPendiente, setPagoPendiente] = useState(null);
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState(emptyAg);
   const [editing, setEditing] = useState(null);
@@ -27,6 +31,23 @@ export default function AguinaldoPage() {
   const aguinaldos = filterByEmpresa(aguinaldosRaw);
   const { data: empleados = [] } = useQuery({ queryKey: ["empleados"], queryFn: () => base44.entities.Empleado.list() });
   const empleadoMap = Object.fromEntries(empleados.map(e => [e.id, `${e.nombre} ${e.apellidos}`]));
+  const visualizado = aguinaldos.find(a => a.id === visualizando?.id);
+  const hoyCR = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Costa_Rica', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  const permitePago = a => ['admin', 'admin_rrhh'].includes(currentUser?.role) && a.estado === 'calculado' && Number(a.monto_aguinaldo) > 0 && hoyCR > `${a.anio}-11-30` && empleados.some(e => e.id === a.empleado_id && e.estado !== 'liquidado');
+  const registrarPago = useMutation({
+    mutationFn: async ({ id }) => {
+      const res = await base44.functions.invoke('registrarPagoAguinaldo', { aguinaldo_id: id });
+      if (!res.data?.ok) throw new Error(res.data?.error || 'No se pudo registrar el pago.');
+      return res.data.registro;
+    },
+    onSuccess: registro => {
+      qc.setQueryData(['aguinaldos', empresaId], prev => prev?.map(a => a.id === registro.id ? registro : a));
+      for (const key of ['aguinaldos', 'planillas', 'periodos']) qc.invalidateQueries({ queryKey: [key] });
+      setPagoPendiente(null);
+      toast({ title: 'Aguinaldo marcado como pagado', description: 'La planilla pagada ya está disponible en Planillas.' });
+    },
+    onError: error => toast({ title: 'No se pudo registrar el pago', description: error.response?.data?.error || error.message, variant: 'destructive' }),
+  });
 
   const save = useMutation({
     mutationFn: async (data) => {
@@ -40,7 +61,7 @@ export default function AguinaldoPage() {
       const actual = response.data?.resultado;
       if (!response.data?.ok) throw new Error(response.data?.error || 'No se pudo validar el cálculo.');
       if (!actual._detalle.tiene_derecho) throw new Error('No se cumple el mínimo de un mes continuo de relación laboral al corte.');
-      if (data.estado === 'pagado' && actual._detalle.provisional) throw new Error('El período aún no ha cerrado; este cálculo es un acumulado provisional.');
+      if (data.estado === 'pagado') throw new Error('Use «Marcar pagado» en la lista o en el detalle para vincular el pago con Planillas.');
       if (detalleCalculo && !actual._detalle.registrable) throw new Error(actual._detalle.advertencia);
       const total = detalleCalculo ? actual.total_salarios_computables : Number(data.total_salarios_computables);
       const { _detalle, ...campos } = data;
@@ -224,7 +245,8 @@ export default function AguinaldoPage() {
                     <td className="px-4 py-3 text-right flex items-center justify-end gap-2">
                        <button onClick={() => setVisualizando(a)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Eye className="h-3.5 w-3.5" />Visualizar</button>
                        {a.estado !== 'pagado' && empleados.find(e => e.id === a.empleado_id)?.estado !== "liquidado" && <button onClick={() => openEdit(a)} className="text-xs text-blue-600 hover:underline">Editar</button>}
-                       <button onClick={() => { if (confirm("¿Eliminar este aguinaldo?")) eliminar.mutate(a.id); }} className="text-red-400 hover:text-red-600 transition-colors"><Trash2 className="w-4 h-4" /></button>
+                       {permitePago(a) && <button onClick={() => setPagoPendiente(a)} className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"><Banknote className="h-3.5 w-3.5" />Marcar pagado</button>}
+                       {!(a.estado === 'pagado' && a.planilla_id) && <button onClick={() => { if (confirm("¿Eliminar este aguinaldo?")) eliminar.mutate(a.id); }} className="text-red-400 hover:text-red-600 transition-colors"><Trash2 className="w-4 h-4" /></button>}
                      </td>
                   </tr>
                 ))}
@@ -234,7 +256,10 @@ export default function AguinaldoPage() {
         )}
       </div>
 
-      {visualizando && <AguinaldoDetalleModal registro={visualizando} empleado={empleadoMap[visualizando.empleado_id]} onClose={() => setVisualizando(null)} />}
+      {visualizado && <AguinaldoDetalleModal registro={visualizado} empleado={empleadoMap[visualizado.empleado_id]} onClose={() => setVisualizando(null)} onConfirmarPago={permitePago(visualizado) ? () => setPagoPendiente(visualizado) : undefined} />}
+      {pagoPendiente && <ConfirmDialog open title="¿Marcar aguinaldo como pagado?" type="success" confirmLabel="Marcar pagado" loading={registrarPago.isPending}
+        description={`${empleadoMap[pagoPendiente.empleado_id] || 'Empleado'} · ₡ ${Number(pagoPendiente.monto_aguinaldo).toLocaleString('en-US', { maximumFractionDigits: 0 })}. Confirme únicamente si el pago ya se realizó. Se registrará en Planillas, sin hacer ninguna transferencia.`}
+        onClose={() => setPagoPendiente(null)} onConfirm={() => registrarPago.mutate(pagoPendiente)} />}
 
       {/* Modal cálculo masivo */}
       <Dialog open={masivo} onOpenChange={setMasivo}>
@@ -314,7 +339,6 @@ export default function AguinaldoPage() {
                 <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="calculado">Calculado</SelectItem>
-                  <SelectItem value="pagado">Pagado</SelectItem>
                   <SelectItem value="anulado">Anulado</SelectItem>
                 </SelectContent>
               </Select>
