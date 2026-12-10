@@ -102,26 +102,3 @@
 .scrollbar-thin::-webkit-scrollbar-thumb:hover {
   background: #64748b;
 }
-
-@media screen {
-  [data-admin-shell]:has([data-aguinaldo-view="expanded"]) > aside,
-  [data-admin-shell]:has([data-aguinaldo-view="expanded"]) > div > header {
-    display: none;
-  }
-}
-
-@media print {
-  [data-admin-shell]:has([data-aguinaldo-view]),
-  [data-admin-shell]:has([data-aguinaldo-view]) > div,
-  [data-admin-shell]:has([data-aguinaldo-view]) main {
-    display: block;
-    height: auto;
-    overflow: visible;
-  }
-  [data-admin-shell]:has([data-aguinaldo-view]) > aside,
-  [data-admin-shell]:has([data-aguinaldo-view]) > div > header {
-    display: none;
-  }
-  [data-aguinaldo-view] thead { display: table-header-group; }
-  [data-aguinaldo-view] tr { break-inside: avoid; }
-}

@@ -219,7 +219,7 @@ export default function Layout() {
   );
 
   return (
-    <div data-admin-shell className="flex h-screen bg-gray-50 font-sans">
+    <div className="flex h-screen bg-gray-50 font-sans">
       {/* Desktop Sidebar */}
       <aside className={`hidden lg:flex flex-col bg-blue-900 transition-all duration-300 shrink-0 ${collapsed ? "w-16" : "w-60"}`}>
         {sidebarContent(false)}
