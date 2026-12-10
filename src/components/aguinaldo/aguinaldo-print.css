@@ -1,0 +1,35 @@
+@media print {
+  body:has(> .aguinaldo-print-dialog) {
+    overflow: visible !important;
+    margin-right: 0 !important;
+  }
+
+  body:has(> .aguinaldo-print-dialog) > :not(.aguinaldo-print-dialog) {
+    display: none !important;
+  }
+
+  body > .aguinaldo-print-dialog {
+    position: static;
+    display: block;
+    width: auto;
+    max-width: none;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    transform: none;
+    animation: none;
+    padding: 0;
+    border: 0;
+    box-shadow: none;
+    text-align: left;
+  }
+
+  .aguinaldo-print-dialog > * + * { margin-top: 0.75rem; }
+  .aguinaldo-print-dialog button { display: none !important; }
+  .aguinaldo-print-dialog section,
+  .aguinaldo-print-dialog section > div { overflow: visible; }
+  .aguinaldo-print-dialog section > div:first-child { break-after: avoid; }
+  .aguinaldo-print-dialog thead { display: table-header-group; }
+  .aguinaldo-print-dialog tr,
+  .aguinaldo-print-dialog dl { break-inside: avoid; }
+}
