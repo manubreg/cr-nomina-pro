@@ -2,6 +2,10 @@ import { useEffect, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { FileText, ChevronDown, ChevronUp, Download } from "lucide-react";
 import { jsPDF } from "jspdf";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { useAuth } from "@/lib/AuthContext";
+import { Button } from "@/components/ui/button";
+import BoletaAguinaldo from "@/components/portal/BoletaAguinaldo";
 
 const formatCRC = (v) => `₡ ${Number(v || 0).toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
 const formatUSD = (v) => `$${Number(v || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -217,18 +221,30 @@ export default function MisColillas() {
   const [monedaEmpleado, setMonedaEmpleado] = useState("CRC");
   const [empleadoNombre, setEmpleadoNombre] = useState("");
   const [empresa, setEmpresa] = useState(null);
+  const [errorColillas, setErrorColillas] = useState(false);
+  const { user } = useAuth();
+  const aguinaldos = useInfiniteQuery({
+    queryKey: ['mis-boletas-aguinaldo', user?.id, user?.empleado_id],
+    enabled: !!user?.empleado_id,
+    initialPageParam: null,
+    queryFn: async ({ pageParam }) => (await base44.functions.invoke('listarMisBoletasAguinaldo', { cursor: pageParam })).data,
+    getNextPageParam: page => page.next_cursor || undefined,
+  });
+  const paginasAguinaldo = aguinaldos.data?.pages || [];
+  const boletasAguinaldo = paginasAguinaldo.flatMap(page => page.items);
 
   useEffect(() => {
     base44.auth.me().then(async (me) => {
       if (!me?.empleado_id) { setLoading(false); return; }
       setEmpleadoId(me.empleado_id);
-      const [dets, movs, plans, pers, emps] = await Promise.all([
+      const [dets, movs, pers, emps] = await Promise.all([
         base44.entities.PlanillaDetalle.filter({ empleado_id: me.empleado_id }),
         base44.entities.MovimientoPlanilla.filter({ empleado_id: me.empleado_id }),
-        base44.entities.Planilla.list("-created_date", 50),
         base44.entities.PeriodoPlanilla.list(),
         base44.entities.Empleado.filter({ id: me.empleado_id }),
       ]);
+      const ids = [...new Set(dets.map(d => d.planilla_id))];
+      const plans = ids.length ? await base44.entities.Planilla.filter({ id: { $in: ids } }, '-created_date', ids.length) : [];
       const empleado = emps[0];
       setMonedaEmpleado(empleado?.moneda || "CRC");
       setEmpleadoNombre(empleado ? `${empleado.nombre} ${empleado.apellidos}` : "");
@@ -241,8 +257,10 @@ export default function MisColillas() {
       setMovimientos(movs);
       setPlanillas(plans);
       setPeriodos(pers);
-      setLoading(false);
-    });
+    }).catch(error => {
+      if (error.status === 401) base44.auth.redirectToLogin(window.location.href);
+      else setErrorColillas(true);
+    }).finally(() => setLoading(false));
   }, []);
 
   if (loading) return <div className="p-8 text-center text-gray-400">Cargando colillas...</div>;
@@ -250,22 +268,34 @@ export default function MisColillas() {
 
   const planillaMap = Object.fromEntries(planillas.map(p => [p.id, p]));
   const periodoMap = Object.fromEntries(periodos.map(p => [p.id, p]));
+  const planillasAguinaldo = new Set(planillas.filter(p => p.tipo_planilla === 'aguinaldo').map(p => p.id));
+  for (const mov of movimientos) {
+    if (mov.descripcion === 'Aguinaldo' && mov.origen === 'automatico' && mov.referencia_origen_id) planillasAguinaldo.add(mov.planilla_id);
+  }
+  const otrosDetalles = detalles.filter(d => !planillasAguinaldo.has(d.planilla_id));
+  const cantidad = otrosDetalles.length + boletasAguinaldo.length;
 
   return (
     <div className="p-6 space-y-5 max-w-3xl">
       <div>
-        <h1 className="text-2xl font-bold text-gray-900">Mis Colillas de Pago</h1>
-        <p className="text-gray-500 text-sm mt-1">{detalles.length} recibos disponibles</p>
+        <h1 className="text-2xl font-bold text-gray-900">Mis Boletas de Pago</h1>
+        <p className="text-gray-500 text-sm mt-1">{cantidad} {aguinaldos.hasNextPage ? 'recibos cargados' : 'recibos disponibles'}</p>
       </div>
 
-      {detalles.length === 0 ? (
+      {errorColillas && <p role="alert" className="text-sm text-destructive">No se pudieron cargar las otras boletas de pago.</p>}
+      {aguinaldos.isPending && <p className="text-sm text-muted-foreground">Cargando boletas de aguinaldo…</p>}
+      {aguinaldos.isError && <div role="alert" className="flex items-center gap-3 text-sm text-destructive">No se pudieron cargar las boletas de aguinaldo.<Button variant="outline" size="sm" onClick={() => aguinaldos.hasNextPage ? aguinaldos.fetchNextPage() : aguinaldos.refetch()}>Reintentar</Button></div>}
+      {paginasAguinaldo.flatMap(page => page.items.map(boleta => <BoletaAguinaldo key={boleta.id} boleta={boleta} empleado={page.empleado} empresa={page.empresa} />))}
+      {aguinaldos.hasNextPage && !aguinaldos.isError && <Button variant="outline" disabled={aguinaldos.isFetchingNextPage} onClick={() => aguinaldos.fetchNextPage()}>{aguinaldos.isFetchingNextPage ? 'Cargando…' : 'Cargar más boletas de aguinaldo'}</Button>}
+
+      {cantidad === 0 && !errorColillas && aguinaldos.isSuccess && !aguinaldos.hasNextPage ? (
         <div className="bg-white rounded-xl border border-gray-200 p-12 text-center">
           <FileText className="w-10 h-10 mx-auto mb-3 text-gray-300" />
           <p className="text-gray-400">No hay colillas de pago disponibles aún</p>
         </div>
       ) : (
         <div className="space-y-3">
-          {detalles.map(det => {
+          {otrosDetalles.map(det => {
             const planilla = planillaMap[det.planilla_id];
             const periodo = planilla ? periodoMap[planilla.periodo_id] : null;
             const movsDet = movimientos.filter(m => m.planilla_id === det.planilla_id);

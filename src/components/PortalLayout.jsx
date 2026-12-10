@@ -14,7 +14,7 @@ const portalNav = [
   {
     section: "Nómina",
     items: [
-      { label: "Mis Colillas", path: "/portal/colillas", icon: FileText },
+      { label: "Mis Boletas de Pago", path: "/portal/colillas", icon: FileText },
       { label: "Mis Horas Extras", path: "/portal/horas-extras", icon: Zap },
     ]
   },
