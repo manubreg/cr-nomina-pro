@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Plus, Gift, Calculator, Loader2, Info, Users, Trash2, Search, X, Eye } from "lucide-react";
 import AguinaldoDetalleModal from "@/components/aguinaldo/AguinaldoDetalleModal";
+import AguinaldoViewActions from "@/components/aguinaldo/AguinaldoViewActions";
 import { useEmpresaContext } from "@/components/EmpresaContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -147,15 +148,17 @@ export default function AguinaldoPage() {
     },
   });
   const hayFiltros = busqueda || filtroAnio !== "todos" || filtroEstado !== "todos";
+  const [vistaAmpliada, setVistaAmpliada] = useState(false);
 
   return (
-    <div className="p-6 space-y-5">
-      <div className="flex items-center justify-between">
+    <div data-aguinaldo-view={vistaAmpliada ? "expanded" : "normal"} className="p-6 space-y-5 print:p-0">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Aguinaldo</h1>
           <p className="text-gray-500 text-sm mt-1">Sector privado · Ley 2412: salarios ordinarios y extraordinarios del 1 de diciembre al 30 de noviembre ÷ 12. Pago del 1 al 20 de diciembre.</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2 print:hidden">
+          <AguinaldoViewActions expanded={vistaAmpliada} onToggle={() => setVistaAmpliada(v => !v)} loading={isLoading} />
           <Button variant="outline" onClick={() => { setMasivo(true); setResultadoMasivo(null); }} className="border-emerald-300 text-emerald-700 hover:bg-emerald-50">
             <Users className="w-4 h-4 mr-2" /> Cálculo Masivo
           </Button>
@@ -166,7 +169,7 @@ export default function AguinaldoPage() {
       </div>
 
       {/* Filtros */}
-      <div className="flex flex-wrap gap-3 items-center bg-white border border-gray-200 rounded-xl px-4 py-3">
+      <div className="flex flex-wrap gap-3 items-center bg-white border border-gray-200 rounded-xl px-4 py-3 print:hidden">
         <div className="relative flex-1 min-w-48">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <Input placeholder="Buscar empleado..." value={busqueda} onChange={e => setBusqueda(e.target.value)} className="pl-9 h-8 text-sm" />
@@ -195,21 +198,22 @@ export default function AguinaldoPage() {
         <span className="text-xs text-gray-400 ml-auto">{aguinaldosFiltrados.length} registro(s) · Total: <strong className="text-blue-700">₡ {totalFiltrado.toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong></span>
       </div>
 
-      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden">
+      <p className="hidden print:block text-sm">{aguinaldosFiltrados.length} registro(s) · Total: ₡ {totalFiltrado.toLocaleString("en-US", { maximumFractionDigits: 0 })}</p>
+      <div className="bg-white rounded-xl border border-gray-200 overflow-hidden print:overflow-visible">
         {isLoading ? <div className="p-8 text-center text-gray-400">Cargando...</div> : aguinaldosFiltrados.length === 0 ? (
           <div className="p-12 text-center"><Gift className="w-10 h-10 mx-auto mb-3 text-gray-300" /><p className="text-gray-400">{hayFiltros ? "Sin resultados para los filtros aplicados" : "Sin registros de aguinaldo"}</p></div>
         ) : (
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto print:overflow-visible">
             <table className="w-full text-sm">
               <thead className="bg-gray-50 border-b border-gray-200">
                 <tr>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Empleado</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Año</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase hidden md:table-cell">Salarios Comp.</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase hidden md:table-cell print:table-cell">Salarios Comp.</th>
                   <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Monto</th>
-                  <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase hidden md:table-cell">F. Cálculo</th>
+                  <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase hidden md:table-cell print:table-cell">F. Cálculo</th>
                   <th className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Estado</th>
-                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase">Acción</th>
+                  <th className="text-right px-4 py-3 text-xs font-semibold text-gray-500 uppercase print:hidden">Acción</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -217,11 +221,11 @@ export default function AguinaldoPage() {
                   <tr key={a.id} className="hover:bg-gray-50">
                     <td className="px-4 py-3 font-medium text-gray-800">{empleadoMap[a.empleado_id] || "—"}</td>
                     <td className="px-4 py-3 font-bold text-gray-700">{a.anio}</td>
-                    <td className="px-4 py-3 text-right text-gray-600 hidden md:table-cell font-mono text-xs">₡ {Number(a.total_salarios_computables).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
+                    <td className="px-4 py-3 text-right text-gray-600 hidden md:table-cell print:table-cell font-mono text-xs">₡ {Number(a.total_salarios_computables).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
                     <td className="px-4 py-3 text-right font-bold text-blue-700 font-mono">₡ {Number(a.monto_aguinaldo).toLocaleString("en-US", { maximumFractionDigits: 0 })}</td>
-                    <td className="px-4 py-3 text-gray-500 text-xs hidden md:table-cell">{a.fecha_calculo}</td>
+                    <td className="px-4 py-3 text-gray-500 text-xs hidden md:table-cell print:table-cell">{a.fecha_calculo}</td>
                     <td className="px-4 py-3"><Badge className={estadoColor[a.estado]}>{a.estado}</Badge></td>
-                    <td className="px-4 py-3 text-right flex items-center justify-end gap-2">
+                    <td className="px-4 py-3 text-right flex items-center justify-end gap-2 print:hidden">
                        <button onClick={() => setVisualizando(a)} className="inline-flex items-center gap-1 text-xs text-primary hover:underline"><Eye className="h-3.5 w-3.5" />Visualizar</button>
                        {a.estado !== 'pagado' && empleados.find(e => e.id === a.empleado_id)?.estado !== "liquidado" && <button onClick={() => openEdit(a)} className="text-xs text-blue-600 hover:underline">Editar</button>}
                        <button onClick={() => { if (confirm("¿Eliminar este aguinaldo?")) eliminar.mutate(a.id); }} className="text-red-400 hover:text-red-600 transition-colors"><Trash2 className="w-4 h-4" /></button>
