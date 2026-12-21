@@ -28,7 +28,7 @@ export default function Liquidaciones() {
   const recalcularNeto = (f) => {
     const total = (Number(f.preaviso)||0) + (Number(f.cesantia)||0) + (Number(f.vacaciones_pendientes)||0) + (Number(f.aguinaldo_proporcional)||0) + (Number(f.salario_pendiente)||0);
     const neto = total - (Number(f.deducciones_finales)||0);
-    return { ...f, total_liquidacion: total, neto_liquidar: neto };
+    return { ...f, total_liquidacion: Math.round(total * 100) / 100, neto_liquidar: Math.round(neto * 100) / 100 };
   };
   const setCalc = (k, v) => setForm(f => recalcularNeto({ ...f, [k]: v }));
 
@@ -208,6 +208,9 @@ export default function Liquidaciones() {
                 {detalleCalculo.dias_preaviso_pagados != null && (
                   <p>Preaviso: <strong>{detalleCalculo.dias_preaviso_pagados} días</strong> {detalleCalculo.preaviso_opcion === "trabajado" ? "(ejercido, sin pago)" : "a pagar"}</p>
                 )}
+                {detalleCalculo.dias_cesantia != null && (
+                  <p>Cesantía (art. 29): <strong>{detalleCalculo.dias_cesantia} días de salario</strong></p>
+                )}
                 {detalleCalculo.dias_vacaciones_pendientes != null && (
                   <p>Vacaciones: <strong>{detalleCalculo.dias_vacaciones_pendientes} días pendientes</strong> ({Math.floor(detalleCalculo.dias_vacaciones_devengados)} devengadas − {detalleCalculo.dias_vacaciones_tomados} tomadas)</p>
                 )}
@@ -230,7 +233,7 @@ export default function Liquidaciones() {
             </div>
             <div className="space-y-1">
               <Label>Cesantía (₡)</Label>
-              <Input type="number" value={form.cesantia} onChange={e => setCalc("cesantia", Number(e.target.value))} />
+              <Input type="number" step="0.01" value={form.cesantia} onChange={e => setCalc("cesantia", Number(e.target.value))} />
             </div>
             <div className="space-y-1">
               <Label>

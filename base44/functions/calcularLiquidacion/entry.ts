@@ -13,7 +13,7 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.20';
  * - Salario pendiente: días trabajados en último período no pagado
  */
 
-Deno.serve(async (req) => {
+export default async function(req: Request): Promise<Response> {
   try {
     const base44 = createClientFromRequest(req);
     const user = await base44.auth.me();
@@ -135,37 +135,28 @@ Deno.serve(async (req) => {
     }
 
     // ---- CESANTÍA (Art. 29 CT) ----
-    // Solo aplica: despido_sin_causa, mutuo_acuerdo, fin_contrato, fallecimiento
-    // NO aplica en renuncia ni despido_con_causa
-    let cesantia = 0;
+    let diasCesantia = 0;
     const motivosConCesantia = ['despido_sin_causa', 'mutuo_acuerdo', 'fin_contrato', 'fallecimiento'];
     if (motivosConCesantia.includes(motivo_salida)) {
-      // Escala según Art. 29:
-      // 1er año: 7 días / 2do año: 14 días / 3er-4to: 19.5 días / 5to-6to: 20 días / 7mo: 21 días / 8vo+: 22 días
-      // Tope: 8 años de cesantía
-      let diasCesantia = 0;
-      if (aniosServicio >= 1) {
-        const aniosParaCesantia = Math.min(Math.floor(aniosServicio), 8);
-        for (let a = 1; a <= aniosParaCesantia; a++) {
-          if (a === 1) diasCesantia += 7;
-          else if (a === 2) diasCesantia += 14;
-          else if (a <= 4) diasCesantia += 19.5;
-          else if (a <= 6) diasCesantia += 20;
-          else if (a === 7) diasCesantia += 21;
-          else diasCesantia += 22;
-        }
-        // Fracción del año en curso, proporcional a la tasa de ese año
-        const fraccionAnio = aniosServicio - Math.floor(aniosServicio);
-        if (fraccionAnio > 0 && aniosParaCesantia < 8) {
-          const anioEnCurso = aniosParaCesantia + 1;
-          const tasa = anioEnCurso === 2 ? 14 : anioEnCurso <= 4 ? 19.5 : anioEnCurso <= 6 ? 20 : anioEnCurso === 7 ? 21 : 22;
-          diasCesantia += tasa * fraccionAnio;
-        }
-      } else if (aniosServicio >= 0.5) diasCesantia = 14; // Art. 29.b: 6-12 meses
-      else if (aniosServicio >= 0.25) diasCesantia = 7;   // Art. 29.a: 3-6 meses
-      // < 3 meses: no corresponde cesantía
-      cesantia = salarioDiario * diasCesantia;
+      // Los umbrales se miden por fechas de calendario, no por fracciones de 365 días.
+      const cumpleMeses = (meses: number) => {
+        const anio = fechaIngreso.getUTCFullYear();
+        const mes = fechaIngreso.getUTCMonth() + meses;
+        const ultimoDia = new Date(Date.UTC(anio, mes + 1, 0)).getUTCDate();
+        return Date.UTC(anio, mes, Math.min(fechaIngreso.getUTCDate(), ultimoDia));
+      };
+      const salida = fechaSalidaDate.getTime();
+      if (salida >= cumpleMeses(12)) {
+        let aniosCompletos = fechaSalidaDate.getUTCFullYear() - fechaIngreso.getUTCFullYear();
+        if (salida < cumpleMeses(aniosCompletos * 12)) aniosCompletos--;
+        const fraccionMayorDeSeis = salida > cumpleMeses(aniosCompletos * 12 + 6);
+        const diasPorAnio = [19.5, 20, 20.5, 21, 21.24, 21.5, 22, 22, 22, 21.5, 21, 20.5, 20];
+        // MTSS DAJ-AE-083-09: la fracción mayor de seis meses se paga a la tasa del año completo.
+        diasCesantia = Math.round(diasPorAnio[Math.min(aniosCompletos, 13) - 1] * Math.min(aniosCompletos + Number(fraccionMayorDeSeis), 8) * 100) / 100;
+      } else if (salida > cumpleMeses(6)) diasCesantia = 14;
+      else if (salida >= cumpleMeses(3)) diasCesantia = 7;
     }
+    const cesantia = Math.round(salarioDiario * diasCesantia * 100) / 100;
 
     // ---- VACACIONES PENDIENTES (Art. 153-162 CT) ----
     // 15 días por cada 365 trabajados durante TODA la relación laboral,
@@ -248,7 +239,7 @@ Deno.serve(async (req) => {
     const salario_pendiente = salarioDiario * diasSalarioPendiente;
 
     // ---- TOTALES ----
-    const total_liquidacion = preaviso + cesantia + vacaciones_pendientes + aguinaldo_proporcional + salario_pendiente;
+    const total_liquidacion = Math.round((Math.round(preaviso) + cesantia + Math.round(vacaciones_pendientes) + Math.round(aguinaldo_proporcional) + Math.round(salario_pendiente)) * 100) / 100;
     const neto_liquidar = total_liquidacion; // sin deducciones extra por defecto
 
     return Response.json({
@@ -260,19 +251,20 @@ Deno.serve(async (req) => {
         motivo_salida,
         salario_promedio: salarioPromedio,
         preaviso: Math.round(preaviso),
-        cesantia: Math.round(cesantia),
+        cesantia,
         vacaciones_pendientes: Math.round(vacaciones_pendientes),
         dias_vacaciones_pendientes: Math.round(vacacionesDias * 100) / 100,
         aguinaldo_proporcional: Math.round(aguinaldo_proporcional),
         salario_pendiente: Math.round(salario_pendiente),
         deducciones_finales: 0,
-        total_liquidacion: Math.round(total_liquidacion),
-        neto_liquidar: Math.round(neto_liquidar),
+        total_liquidacion,
+        neto_liquidar,
         estado: 'borrador',
         // metadata del cálculo
         _detalle: {
           anios_servicio: Math.round(aniosServicio * 100) / 100,
           dias_servicio: diasServicio,
+          dias_cesantia: diasCesantia,
           preaviso_opcion: preaviso_opcion || 'pagar',
           dias_preaviso_pagados: Math.round(preaviso / salarioDiario),
           salario_diario: Math.round(salarioDiario),
@@ -293,4 +285,4 @@ Deno.serve(async (req) => {
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }
-});
+}
