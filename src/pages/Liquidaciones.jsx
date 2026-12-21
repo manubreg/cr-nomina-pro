@@ -3,6 +3,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { base44 } from "@/api/base44Client";
 import { Plus, Briefcase, Calculator, Loader2, Info, Upload } from "lucide-react";
 import ImportarLiquidacionesModal from "@/components/liquidaciones/ImportarLiquidacionesModal";
+import ImporteLiquidacionInput from "@/components/liquidaciones/ImporteLiquidacionInput";
 import { useEmpresaContext } from "@/components/EmpresaContext";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -224,46 +225,46 @@ export default function Liquidaciones() {
               </div>
             )}
             <div className="space-y-1">
-              <Label>Salario Promedio (₡)</Label>
-              <Input type="number" value={form.salario_promedio} onChange={e => set("salario_promedio", Number(e.target.value))} />
+              <Label htmlFor="liq-salario-promedio">Salario Promedio (₡)</Label>
+              <ImporteLiquidacionInput id="liq-salario-promedio" value={form.salario_promedio} onChange={v => set("salario_promedio", v)} />
             </div>
             <div className="space-y-1">
-              <Label>Preaviso (₡)</Label>
-              <Input type="number" value={form.preaviso} onChange={e => setCalc("preaviso", Number(e.target.value))} />
+              <Label htmlFor="liq-preaviso">Preaviso (₡)</Label>
+              <ImporteLiquidacionInput id="liq-preaviso" value={form.preaviso} onChange={v => setCalc("preaviso", v)} />
             </div>
             <div className="space-y-1">
-              <Label>Cesantía (₡)</Label>
-              <Input type="number" step="0.01" value={form.cesantia} onChange={e => setCalc("cesantia", Number(e.target.value))} />
+              <Label htmlFor="liq-cesantia">Cesantía (₡)</Label>
+              <ImporteLiquidacionInput id="liq-cesantia" value={form.cesantia} onChange={v => setCalc("cesantia", v)} />
             </div>
             <div className="space-y-1">
-              <Label>
+              <Label htmlFor="liq-vacaciones">
                 Vacaciones Pendientes (₡)
                 {Number(form.dias_vacaciones_pendientes) > 0 && (
                   <span className="text-blue-600 font-semibold"> · {Number(form.dias_vacaciones_pendientes).toLocaleString("es-CR", { maximumFractionDigits: 2 })} días</span>
                 )}
               </Label>
-              <Input type="number" value={form.vacaciones_pendientes} onChange={e => setCalc("vacaciones_pendientes", Number(e.target.value))} />
+              <ImporteLiquidacionInput id="liq-vacaciones" value={form.vacaciones_pendientes} onChange={v => setCalc("vacaciones_pendientes", v)} />
             </div>
             <div className="space-y-1">
-              <Label>Aguinaldo Proporcional (₡)</Label>
-              <Input type="number" value={form.aguinaldo_proporcional} onChange={e => setCalc("aguinaldo_proporcional", Number(e.target.value))} />
+              <Label htmlFor="liq-aguinaldo">Aguinaldo Proporcional (₡)</Label>
+              <ImporteLiquidacionInput id="liq-aguinaldo" value={form.aguinaldo_proporcional} onChange={v => setCalc("aguinaldo_proporcional", v)} />
             </div>
             <div className="space-y-1">
-              <Label>Salario Pendiente (₡)</Label>
-              <Input type="number" value={form.salario_pendiente} onChange={e => setCalc("salario_pendiente", Number(e.target.value))} />
+              <Label htmlFor="liq-salario-pendiente">Salario Pendiente (₡)</Label>
+              <ImporteLiquidacionInput id="liq-salario-pendiente" value={form.salario_pendiente} onChange={v => setCalc("salario_pendiente", v)} />
             </div>
             <div className="space-y-1">
-              <Label>Deducciones Finales (₡)</Label>
-              <Input type="number" value={form.deducciones_finales} onChange={e => setCalc("deducciones_finales", Number(e.target.value))} />
+              <Label htmlFor="liq-deducciones">Deducciones Finales (₡)</Label>
+              <ImporteLiquidacionInput id="liq-deducciones" value={form.deducciones_finales} onChange={v => setCalc("deducciones_finales", v)} />
             </div>
             <div className="col-span-2 bg-blue-50 rounded-lg p-3 grid grid-cols-2 gap-2">
               <div>
                 <p className="text-xs text-gray-500">Total Liquidación</p>
-                <p className="font-bold text-gray-800 text-lg">₡ {Number(form.total_liquidacion).toLocaleString("en-US", { maximumFractionDigits: 0 })}</p>
+                <p className="font-bold text-gray-800 text-lg">₡ {Number(form.total_liquidacion).toLocaleString("en-US", { maximumFractionDigits: 2 })}</p>
               </div>
               <div>
                 <p className="text-xs text-gray-500">Neto a Liquidar</p>
-                <p className="font-bold text-blue-700 text-lg">₡ {Number(form.neto_liquidar).toLocaleString("en-US", { maximumFractionDigits: 0 })}</p>
+                <p className="font-bold text-blue-700 text-lg">₡ {Number(form.neto_liquidar).toLocaleString("en-US", { maximumFractionDigits: 2 })}</p>
               </div>
             </div>
             <div className="space-y-1">
