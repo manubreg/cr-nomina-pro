@@ -13,20 +13,23 @@ import { createClientFromRequest } from 'npm:@base44/sdk@0.8.20';
  * - El pago es con el salario ordinario vigente
  */
 
-Deno.serve(async (req) => {
+export default async function(req: Request): Promise<Response> {
   try {
     const base44 = createClientFromRequest(req);
-    const user = await base44.auth.me();
+    const user = await base44.auth.me().catch(e => e.status === 401 ? null : Promise.reject(e));
     if (!user) return Response.json({ error: 'No autorizado' }, { status: 401 });
 
-    const { empleado_id, empresa_id } = await req.json();
-    if (!empleado_id) {
-      return Response.json({ error: 'Falta parámetro: empleado_id' }, { status: 400 });
+    const { empleado_id, empresa_id } = (await req.json().catch(() => ({}))) ?? {};
+    if (typeof empleado_id !== 'string' || !empleado_id.trim()) {
+      return Response.json({ error: 'Selecciona un empleado para calcular el saldo.' }, { status: 400 });
     }
 
-    // Cargar empleado
-    const emp = await base44.entities.Empleado.get(empleado_id);
+    const emp = await base44.entities.Empleado.get(empleado_id).catch(e => e.status === 404 ? null : Promise.reject(e));
     if (!emp) return Response.json({ error: 'Empleado no encontrado' }, { status: 404 });
+    if (empresa_id && empresa_id !== emp.empresa_id) return Response.json({ error: 'El empleado no pertenece a la empresa seleccionada.' }, { status: 400 });
+    if (!emp.fecha_ingreso || !Number.isFinite(new Date(emp.fecha_ingreso).getTime())) {
+      return Response.json({ error: 'El empleado no tiene una fecha de ingreso válida.' }, { status: 400 });
+    }
 
     const fechaIngreso = new Date(emp.fecha_ingreso);
     const hoy = new Date();
@@ -90,4 +93,4 @@ Deno.serve(async (req) => {
   } catch (error) {
     return Response.json({ error: error.message }, { status: 500 });
   }
-});
+}

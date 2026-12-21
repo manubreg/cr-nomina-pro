@@ -46,7 +46,8 @@ export default function Vacaciones() {
   const saldos = user?.role === "empleado" && empleadoDelUsuario
     ? saldosRaw.filter(s => s.empleado_id === empleadoDelUsuario)
     : filterByEmpresa(saldosRaw);
-  const { data: empleados = [] } = useQuery({ queryKey: ["empleados"], queryFn: () => base44.entities.Empleado.list() });
+  const { data: empleados = [], isLoading: cargandoEmpleados, isError: errorEmpleados } = useQuery({ queryKey: ["empleados"], queryFn: () => base44.entities.Empleado.list() });
+  const empleadosParaSaldo = filterByEmpresa(empleados).filter(e => e.estado === "activo" && e.fecha_ingreso);
   const empleadoMap = Object.fromEntries(empleados.map(e => [e.id, `${e.nombre} ${e.apellidos}`]));
   const empleadoEstadoMap = Object.fromEntries(empleados.map(e => [e.id, e.estado]));
 
@@ -87,20 +88,29 @@ export default function Vacaciones() {
   const [progreso, setProgreso] = useState({ actual: 0, total: 0 });
   const [resultadosTotal, setResultadosTotal] = useState([]);
 
+  const [errorSaldo, setErrorSaldo] = useState("");
+
   const calcularSaldoAuto = async () => {
-    if (!saldoForm.empleado_id) return;
+    const empleado = empleadosParaSaldo.find(e => e.id === saldoForm.empleado_id);
+    if (!empleado) return;
     setCalculando(true);
     setDetalleCalculo(null);
-    const res = await base44.functions.invoke('calcularVacaciones', {
-      empleado_id: saldoForm.empleado_id,
-      empresa_id: saldoForm.empresa_id || empresaId,
-    });
-    if (res.data?.ok) {
-      const r = res.data.resultado;
-      setSaldoForm(f => ({ ...f, ...r }));
-      setDetalleCalculo(r._detalle);
+    setErrorSaldo("");
+    try {
+      const { data } = await base44.functions.invoke('calcularVacaciones', {
+        empleado_id: empleado.id,
+        empresa_id: empleado.empresa_id,
+      });
+      if (!data?.ok) throw new Error("No se pudo calcular el saldo.");
+      const { _detalle, ...saldo } = data.resultado;
+      setSaldoForm(saldo);
+      setDetalleCalculo(_detalle);
+    } catch (error) {
+      const message = error.response?.status === 400 ? error.response?.data?.error : null;
+      setErrorSaldo(message || "No se pudo calcular el saldo. Intenta de nuevo.");
+    } finally {
+      setCalculando(false);
     }
-    setCalculando(false);
   };
 
   const calcularTodos = async () => {
@@ -129,7 +139,7 @@ export default function Vacaciones() {
 
   const saveSaldo = useMutation({
     mutationFn: (data) => base44.entities.VacacionSaldo.create(data),
-    onSuccess: () => { qc.invalidateQueries(["vacSaldos"]); setOpenSaldo(false); setDetalleCalculo(null); },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ["vacSaldos"] }); setOpenSaldo(false); setDetalleCalculo(null); },
   });
 
   // Calcular días hábiles automáticamente (excluyendo sabados, domingos y feriados)
@@ -196,7 +206,7 @@ export default function Vacaciones() {
         </div>
         <div className="flex gap-2">
           {user?.role !== "empleado" && (
-            <Button variant="outline" className="border-blue-300 text-blue-700 hover:bg-blue-50" onClick={() => { setSaldoForm({ empleado_id: "", empresa_id: empresaId || "" }); setDetalleCalculo(null); setOpenSaldo(true); }}>
+            <Button variant="outline" className="border-blue-300 text-blue-700 hover:bg-blue-50" onClick={() => { setSaldoForm({ empleado_id: "", empresa_id: empresaId || "" }); setDetalleCalculo(null); setErrorSaldo(""); saveSaldo.reset(); setOpenSaldo(true); }}>
               <Calculator className="w-4 h-4 mr-2" /> Calcular Saldo
             </Button>
           )}
@@ -430,15 +440,22 @@ export default function Vacaciones() {
             <div className="space-y-4 mt-2">
               <div className="space-y-1">
                 <Label>Empleado *</Label>
-                <Select value={saldoForm.empleado_id} onValueChange={v => setSaldoForm(f => ({ ...f, empleado_id: v }))}>
-                  <SelectTrigger><SelectValue placeholder="Seleccionar empleado" /></SelectTrigger>
-                  <SelectContent>{empleados.filter(e => e.estado === "activo").map(e => <SelectItem key={e.id} value={e.id}>{e.nombre} {e.apellidos}</SelectItem>)}</SelectContent>
+                <Select value={saldoForm.empleado_id} disabled={calculando || saveSaldo.isPending || !empleadosParaSaldo.length} onValueChange={v => {
+                  setSaldoForm({ empleado_id: v, empresa_id: empleadosParaSaldo.find(e => e.id === v)?.empresa_id });
+                  setDetalleCalculo(null);
+                  setErrorSaldo("");
+                  saveSaldo.reset();
+                }}>
+                  <SelectTrigger><SelectValue placeholder={cargandoEmpleados ? "Cargando empleados..." : "Seleccionar empleado"} /></SelectTrigger>
+                  <SelectContent>{empleadosParaSaldo.map(e => <SelectItem key={e.id} value={e.id}>{e.nombre} {e.apellidos}</SelectItem>)}</SelectContent>
                 </Select>
+                {!cargandoEmpleados && !empleadosParaSaldo.length && <p className="text-xs text-muted-foreground">{errorEmpleados ? "No se pudo cargar la lista de empleados." : "No hay empleados activos con fecha de ingreso en esta selección de empresa."}</p>}
               </div>
               <Button type="button" variant="outline" className="w-full border-blue-300 text-blue-700 hover:bg-blue-50"
-                onClick={calcularSaldoAuto} disabled={calculando || !saldoForm.empleado_id}>
+                onClick={() => { saveSaldo.reset(); calcularSaldoAuto(); }} disabled={calculando || saveSaldo.isPending || !empleadosParaSaldo.some(e => e.id === saldoForm.empleado_id)}>
                 {calculando ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Calculando...</> : <><Calculator className="w-4 h-4 mr-2" /> Calcular (Código Trabajo CR)</>}
               </Button>
+              {(errorSaldo || saveSaldo.isError) && <p role="alert" className="text-sm text-destructive">{errorSaldo || "No se pudo guardar el saldo. Intenta de nuevo."}</p>}
               {detalleCalculo && (
                 <div className="bg-emerald-50 border border-emerald-200 rounded-lg p-3 text-xs text-emerald-800 space-y-1">
                   <p className="font-semibold flex items-center gap-1"><Info className="w-3 h-3" /> Resultado del cálculo</p>
