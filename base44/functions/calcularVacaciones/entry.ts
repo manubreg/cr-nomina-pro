@@ -50,11 +50,11 @@ export default async function(req: Request): Promise<Response> {
     // Vacaciones ganadas: 15 días hábiles por cada 365 días
     const diasGanados = Math.floor((diasTotales / 365) * 15);
 
-    // Buscar solicitudes de vacaciones aplicadas para restar los usados
-    const solicitudes = await base44.entities.VacacionSolicitud.filter({ empleado_id });
-    const diasUsados = solicitudes
-      .filter(s => s.estado === 'aplicada' || s.estado === 'aprobada')
-      .reduce((acc, s) => acc + (Number(s.dias_solicitados) || 0), 0);
+    // Los permisos sin goce no consumen días de vacaciones remuneradas.
+    const solicitudes = await base44.entities.VacacionSolicitud.filter({
+      empleado_id, estado: { $in: ['aplicada', 'aprobada'] }, tipo_vacacion: { $ne: 'sin_goce' },
+    });
+    const diasUsados = solicitudes.reduce((acc, s) => acc + (Number(s.dias_solicitados) || 0), 0);
 
     const saldo_actual = Math.max(0, diasGanados - diasUsados);
 

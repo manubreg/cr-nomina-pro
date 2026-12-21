@@ -293,7 +293,7 @@ export default function Vacaciones() {
               .filter(e => e.estado === "activo" && e.fecha_ingreso && (!empresaId || e.empresa_id === empresaId))
               .filter(emp => {
                 const { diasGanados } = calcularDiasAcumulados(emp.fecha_ingreso);
-                const diasUsados = solicitudes.filter(s => s.empleado_id === emp.id && ["aprobada", "aplicada"].includes(s.estado)).reduce((sum, s) => sum + (s.dias_solicitados || 0), 0);
+                const diasUsados = solicitudes.filter(s => s.empleado_id === emp.id && s.tipo_vacacion !== "sin_goce" && ["aprobada", "aplicada"].includes(s.estado)).reduce((sum, s) => sum + (s.dias_solicitados || 0), 0);
                 return Math.max(0, diasGanados - diasUsados) >= 8;
               });
             if (conAlerta.length === 0) return null;
@@ -320,7 +320,7 @@ export default function Vacaciones() {
                 }
                 const { diasGanados, mesesTrabajados, anios } = calcularDiasAcumulados(emp.fecha_ingreso);
                 const diasUsados = solicitudes
-                  .filter(s => s.empleado_id === emp.id && ["aprobada", "aplicada"].includes(s.estado))
+                  .filter(s => s.empleado_id === emp.id && s.tipo_vacacion !== "sin_goce" && ["aprobada", "aplicada"].includes(s.estado))
                   .reduce((sum, s) => sum + (s.dias_solicitados || 0), 0);
                 const saldoDisponible = Math.max(0, diasGanados - diasUsados);
                 return (
@@ -371,7 +371,7 @@ export default function Vacaciones() {
                         const { diasGanados, mesesTrabajados, anios } = calcularDiasAcumulados(emp.fecha_ingreso);
                         // Sumar días usados de solicitudes aprobadas/aplicadas
                         const diasUsados = solicitudes
-                          .filter(s => s.empleado_id === emp.id && ["aprobada", "aplicada"].includes(s.estado))
+                          .filter(s => s.empleado_id === emp.id && s.tipo_vacacion !== "sin_goce" && ["aprobada", "aplicada"].includes(s.estado))
                           .reduce((sum, s) => sum + (s.dias_solicitados || 0), 0);
                         const saldoDisponible = Math.max(0, diasGanados - diasUsados);
                         return (
@@ -461,7 +461,7 @@ export default function Vacaciones() {
                   <p className="font-semibold flex items-center gap-1"><Info className="w-3 h-3" /> Resultado del cálculo</p>
                   <p>Fecha ingreso: <strong>{detalleCalculo.fecha_ingreso}</strong></p>
                   <p>Días trabajados: <strong>{detalleCalculo.dias_trabajados}</strong> ({detalleCalculo.anios_completos} años)</p>
-                  <p>Días ganados: <strong>{saldoForm.dias_ganados}</strong> | Días usados: <strong>{saldoForm.dias_usados}</strong></p>
+                  <p>Días ganados: <strong>{saldoForm.dias_ganados}</strong> | Días usados con goce: <strong>{saldoForm.dias_usados}</strong></p>
                   <p>Saldo actual: <strong>{saldoForm.saldo_actual} días</strong></p>
                   <p>Valor en colones: <strong>₡ {Number(detalleCalculo.valor_saldo_total).toLocaleString("en-US", { maximumFractionDigits: 0 })}</strong></p>
                 </div>
