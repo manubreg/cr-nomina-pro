@@ -77,7 +77,7 @@ export default function Liquidaciones() {
     if (res.data?.ok) {
       const r = res.data.resultado;
       setForm(f => recalcularNeto({ ...f, ...r }));
-      setDetalleCalculo(r._detalle);
+      setDetalleCalculo({ ...r._detalle, dias_vacaciones_pendientes: r.dias_vacaciones_pendientes });
     }
     setCalculando(false);
   };
@@ -212,7 +212,7 @@ export default function Liquidaciones() {
                   <p>Cesantía (art. 29): <strong>{detalleCalculo.dias_cesantia} días de salario</strong></p>
                 )}
                 {detalleCalculo.dias_vacaciones_pendientes != null && (
-                  <p>Vacaciones: <strong>{detalleCalculo.dias_vacaciones_pendientes} días pendientes</strong> ({Math.floor(detalleCalculo.dias_vacaciones_devengados)} devengadas − {detalleCalculo.dias_vacaciones_tomados} tomadas)</p>
+                  <p>Vacaciones: <strong>{detalleCalculo.dias_vacaciones_pendientes} días pendientes</strong> ({Math.floor(detalleCalculo.dias_vacaciones_devengados)} acumulados menos {detalleCalculo.dias_vacaciones_tomados} tomados con goce). Los permisos sin goce no se descuentan de este saldo.</p>
                 )}
                 {detalleCalculo.dias_salario_pendiente != null && (
                   <p>Salario pendiente: <strong>{detalleCalculo.dias_salario_pendiente} días</strong>
